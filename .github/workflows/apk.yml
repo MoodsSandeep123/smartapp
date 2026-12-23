@@ -5,22 +5,42 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: unzip -q vbg-app.zip
-      - uses: actions/setup-java@v5
+
+      - name: Extract project if zip is present
+        run: |
+          if [ -f vbg-smart-app-v0.2.zip ]; then
+            echo "Found vbg-smart-app-v0.2.zip – extracting..."
+            unzip -o vbg-smart-app-v0.2.zip -d .
+            # if contents are inside a folder, move them up
+            if [ -d vbg-smart-app ]; then
+              cp -r vbg-smart-app/* .
+              rm -rf vbg-smart-app
+            fi
+          elif [ -f vbg-app.zip ]; then
+            echo "Found vbg-app.zip – extracting..."
+            unzip -o vbg-app.zip -d .
+            if [ -d vbg-smart-app ]; then
+              cp -r vbg-smart-app/* .
+              rm -rf vbg-smart-app
+            fi
+          fi
+          echo "Project structure:"
+          ls -la
+          test -f build.gradle.kts || test -f settings.gradle.kts || (echo "ERROR: no Gradle project found" && exit 1)
+
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: |
-          set -o pipefail
-          gradle -p vbg-smart-app assembleDebug 2>&1 | tee log.txt || {
-            msg=$( (grep -E -A8 '^e: |What went wrong' log.txt || tail -30 log.txt) | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')
-            echo "::error::$msg"
-            exit 1
-          }
+
+      - name: Build debug APK
+        run: gradle assembleDebug
+
       - uses: actions/upload-artifact@v4
         with:
           name: vbg-apk
-          path: vbg-smart-app/app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/debug/app-debug.apk
